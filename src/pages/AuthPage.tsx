@@ -91,15 +91,15 @@ export function AuthPage() {
             />
           </motion.div>
 
-          {/* Short Title */}
+          {/* Short Welcome Headline (avoids repeating "Đăng nhập" 3x) */}
           <motion.h1
             key={mode}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={GENTLE_SPRING}
-            className="mb-5 text-center font-display text-[28px] font-extrabold leading-tight tracking-tight text-[#111318]"
+            className="mb-5 text-center font-display text-[26px] font-extrabold leading-tight tracking-tight text-[#111318]"
           >
-            {mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}
+            {mode === 'login' ? 'Chào mừng trở lại' : 'Tạo hồ sơ cầu lông'}
           </motion.h1>
 
           {/* Sliding Segmented Switch */}

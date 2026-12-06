@@ -2482,7 +2482,7 @@
           "id": "Qbhq6",
           "x": 892,
           "y": 160,
-          "name": "App 03 — Sân Bãi Hà Nội",
+          "name": "App 03 — Bản đồ & Sân Bãi",
           "clip": true,
           "width": 390,
           "fill": "#FFFFFF",
@@ -3553,7 +3553,7 @@
                           "id": "lTni9",
                           "name": "L",
                           "fill": "#FFFFFF",
-                          "content": "Sân",
+                          "content": "Bản đồ",
                           "fontFamily": "Plus Jakarta Sans",
                           "fontSize": 12,
                           "fontWeight": "700"
@@ -6083,7 +6083,7 @@
                           "id": "MypZq",
                           "name": "L",
                           "fill": "#525866",
-                          "content": "Sân bãi",
+                          "content": "Bản đồ",
                           "fontFamily": "Plus Jakarta Sans",
                           "fontSize": 11,
                           "fontWeight": "600"
@@ -7210,7 +7210,7 @@
                           "id": "wAjQG",
                           "name": "L",
                           "fill": "#525866",
-                          "content": "Sân bãi",
+                          "content": "Bản đồ",
                           "fontFamily": "Plus Jakarta Sans",
                           "fontSize": 11,
                           "fontWeight": "600"
@@ -7996,7 +7996,7 @@
                           "id": "K7WeLL",
                           "name": "L",
                           "fill": "#525866",
-                          "content": "Sân bãi",
+                          "content": "Bản đồ",
                           "fontFamily": "Plus Jakarta Sans",
                           "fontSize": 11,
                           "fontWeight": "600"
@@ -8964,7 +8964,7 @@
                           "id": "M0TFhf",
                           "name": "L",
                           "fill": "#525866",
-                          "content": "Sân bãi",
+                          "content": "Bản đồ",
                           "fontFamily": "Plus Jakarta Sans",
                           "fontSize": 11,
                           "fontWeight": "600"

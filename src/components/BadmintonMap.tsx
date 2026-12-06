@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { motion } from 'framer-motion';
-import { MapPin, Maximize2, Minimize2, Plus } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { MapPin, Maximize2, Minimize2 } from 'lucide-react';
 import { formatDistrict } from '../lib/constants';
 import { GENTLE_SPRING } from '../lib/motion';
 import type { VenueView } from '../types/api';
 
-// Real Hanoi district centers (used until backend VenueView exposes explicit lat/lng)
 const HANOI_CENTER: [number, number] = [21.0285, 105.8342];
 
 const DISTRICT_COORDS: Record<string, [number, number]> = {
@@ -32,7 +30,6 @@ function resolveVenueCoords(venue: VenueWithOptionalGeo): [number, number] {
     return [venue.lat, venue.lng];
   }
   const base = DISTRICT_COORDS[venue.district_code] || HANOI_CENTER;
-  // Deterministic tiny offset per venue.id so multiple venues in one district never stack identically
   const jitterLat = (((venue.id * 37) % 11) - 5) * 0.0012;
   const jitterLng = (((venue.id * 53) % 11) - 5) * 0.0014;
   return [base[0] + jitterLat, base[1] + jitterLng];
@@ -44,10 +41,9 @@ interface BadmintonMapProps {
   selectedVenueId?: number;
   selectedDistrict?: string;
   totalSessions: number;
-  isAuthenticated: boolean;
   onSelectVenue: (venueId: number) => void;
-  defaultExpanded?: boolean;
-  showCreateButton?: boolean;
+  compactHeight?: number;
+  expandedHeight?: number;
 }
 
 export function BadmintonMap({
@@ -56,12 +52,11 @@ export function BadmintonMap({
   selectedVenueId,
   selectedDistrict,
   totalSessions,
-  isAuthenticated,
   onSelectVenue,
-  defaultExpanded = false,
-  showCreateButton = true,
+  compactHeight = 250,
+  expandedHeight = 420,
 }: BadmintonMapProps) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -71,7 +66,6 @@ export function BadmintonMap({
     [venues, selectedVenueId],
   );
 
-  // Initialize Leaflet map with open CartoDB Voyager (OpenStreetMap) tiles
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -83,7 +77,6 @@ export function BadmintonMap({
       scrollWheelZoom: false,
     });
 
-    // OpenStreetMap data rendered with clean light Voyager tiles + pastel CSS tint
     L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       subdomains: 'abcd',
       maxZoom: 19,
@@ -100,23 +93,15 @@ export function BadmintonMap({
     };
   }, []);
 
-  // Keep map size synced smoothly when expanding/collapsing
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (expanded) {
-      map.dragging.enable();
-      map.touchZoom.enable();
-    } else {
-      map.dragging.enable();
-    }
     const timer = window.setTimeout(() => {
       map.invalidateSize({ animate: true });
     }, 320);
     return () => window.clearTimeout(timer);
   }, [expanded]);
 
-  // Render interactive playful pins for all active venues
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -128,9 +113,7 @@ export function BadmintonMap({
       const coords = resolveVenueCoords(v);
       const openCount = openCountByVenue[v.id] || 0;
       const isSelected = selectedVenueId === v.id;
-      const color = isSelected
-        ? '#111318'
-        : PIN_PALETTE[v.id % PIN_PALETTE.length];
+      const color = isSelected ? '#111318' : PIN_PALETTE[v.id % PIN_PALETTE.length];
 
       const icon = L.divIcon({
         className: '',
@@ -178,7 +161,6 @@ export function BadmintonMap({
     }
   }, [venues, openCountByVenue, selectedVenueId, onSelectVenue]);
 
-  // Smooth flyTo camera animation when venue or district changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -195,7 +177,7 @@ export function BadmintonMap({
   return (
     <motion.div
       layout
-      animate={{ height: expanded ? 330 : 154 }}
+      animate={{ height: expanded ? expandedHeight : compactHeight }}
       transition={GENTLE_SPRING}
       className="relative w-full overflow-hidden rounded-[24px] border border-[#ECEFF4] bg-[#E8F6FF] shadow-card-soft"
       style={{
@@ -204,46 +186,28 @@ export function BadmintonMap({
         backgroundPosition: 'center',
       }}
     >
-      {/* Live Interactive OpenStreetMap Canvas */}
       <div
         ref={containerRef}
         className="matchmate-leaflet h-full w-full z-0"
-        aria-label="Bản đồ sân cầu lông mở OpenStreetMap Hà Nội"
+        aria-label="Bản đồ sân cầu lông Hà Nội"
       />
 
-      {/* Top-Left Live Location & Open Map Pill */}
+      {/* Top-Left Location Summary Pill */}
       <div className="pointer-events-none absolute top-3 left-3 z-[400] flex items-center gap-1.5">
         <span className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#111318] shadow-card-soft backdrop-blur-md">
           <MapPin className="h-3.5 w-3.5 text-[#FF8A1F]" />
-          <span className="max-w-[165px] truncate">
+          <span className="max-w-[180px] truncate">
             {selectedVenueObj
               ? selectedVenueObj.name
               : selectedDistrict
                 ? `${formatDistrict(selectedDistrict)}, Hà Nội`
-                : 'Hà Nội'}
+                : `Hà Nội • ${venues.length} sân`}
           </span>
           <span className="font-mono text-[10px] text-[#7C5CFF]">• {totalSessions} kèo</span>
         </span>
       </div>
 
-      {/* Top-Right Quick Create Pill */}
-      {showCreateButton && (
-        <motion.div
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.94 }}
-          className="absolute top-3 right-3 z-[400]"
-        >
-          <Link
-            to={isAuthenticated ? '/sessions/new' : '/auth'}
-            className="inline-flex items-center gap-1 rounded-full bg-[#111318] px-3 py-1.5 text-[11px] font-bold text-white shadow-card-soft transition hover:bg-[#232732]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Tạo kèo
-          </Link>
-        </motion.div>
-      )}
-
-      {/* Bottom-Left Expand/Collapse Interactive Map Button */}
+      {/* Bottom-Left Expand/Collapse Button */}
       <motion.button
         type="button"
         whileHover={{ scale: 1.04 }}
@@ -254,12 +218,12 @@ export function BadmintonMap({
         {expanded ? (
           <>
             <Minimize2 className="h-3.5 w-3.5 text-[#7C5CFF]" />
-            Thu gọn bản đồ
+            Thu gọn
           </>
         ) : (
           <>
             <Maximize2 className="h-3.5 w-3.5 text-[#7C5CFF]" />
-            Mở rộng bản đồ ({venues.length} sân)
+            Mở rộng bản đồ
           </>
         )}
       </motion.button>

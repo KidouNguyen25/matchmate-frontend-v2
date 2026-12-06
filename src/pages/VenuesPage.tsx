@@ -1,14 +1,12 @@
 import { motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, ChevronRight, Compass, MapPin, Zap } from 'lucide-react';
+import { ChevronRight, MapPin } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { BadmintonMap } from '../components/BadmintonMap';
 import { ErrorBanner, SkeletonCard } from '../components/SharedUI';
-import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { formatDistrict } from '../lib/constants';
-import { formatVnd } from '../lib/format';
 import { PLAYFUL_SPRING, staggerItem, staggerList } from '../lib/motion';
 import type { SessionSummary, VenueView } from '../types/api';
 
@@ -21,10 +19,10 @@ const SQUIRCLE_THEMES = [
 ];
 
 export function VenuesPage() {
-  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [districtFilter, setDistrictFilter] = useState<string>('');
+  const [selectedVenueId, setSelectedVenueId] = useState<number | undefined>(undefined);
   const [allVenues, setAllVenues] = useState<VenueView[]>([]);
   const [venues, setVenues] = useState<VenueView[]>([]);
   const [openSessions, setOpenSessions] = useState<SessionSummary[]>([]);
@@ -81,80 +79,22 @@ export function VenuesPage() {
     return map;
   }, [openSessions]);
 
-  const avgMaleFee = useMemo(() => {
-    if (openSessions.length === 0) return 0;
-    const sum = openSessions.reduce((acc, s) => acc + s.fee_male_vnd, 0);
-    return Math.round(sum / openSessions.length);
-  }, [openSessions]);
-
   return (
     <AppShell>
-      <div className="space-y-4 px-4 pt-4 pb-6">
-        <div className="text-center space-y-1">
-          <h1 className="font-display text-[26px] font-extrabold leading-tight text-[#111318]">
-            Sân cầu lông<span className="text-[#7C5CFF]">.</span>
-          </h1>
-        </div>
-
-        {/* Live Interactive Pastel OpenStreetMap synced with selected district */}
+      <div className="space-y-4 px-4 pt-3 pb-6">
+        {/* Primary Full Interactive OpenStreetMap (ONLY place with map — zero duplication!) */}
         <BadmintonMap
           venues={venues.length > 0 ? venues : allVenues}
           openCountByVenue={openCountByVenue}
+          selectedVenueId={selectedVenueId}
           selectedDistrict={districtFilter}
           totalSessions={openSessions.length}
-          isAuthenticated={isAuthenticated}
-          showCreateButton={false}
+          compactHeight={270}
+          expandedHeight={430}
           onSelectVenue={(vid) => navigate(`/?venue_id=${vid}`)}
         />
 
-        {/* Staggered 2x2 Soft Bento Summary Grid */}
-        <motion.div
-          variants={staggerList}
-          initial="hidden"
-          animate="visible"
-          className="grid grid-cols-2 gap-2.5"
-        >
-          {[
-            {
-              icon: <MapPin className="h-3.5 w-3.5 text-[#7C5CFF]" />,
-              label: 'Sân đang mở',
-              value: `${allVenues.length || venues.length} sân`,
-            },
-            {
-              icon: <Zap className="h-3.5 w-3.5 text-[#FF8A1F]" />,
-              label: 'Kèo còn chỗ',
-              value: `${openSessions.length} kèo`,
-            },
-            {
-              icon: <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" />,
-              label: 'Khu vực',
-              value: `${districts.length} quận`,
-            },
-            {
-              icon: <Compass className="h-3.5 w-3.5 text-[#EC5FD4]" />,
-              label: 'Phí TB',
-              value: avgMaleFee > 0 ? formatVnd(avgMaleFee) : '—',
-            },
-          ].map((tile) => (
-            <motion.div
-              key={tile.label}
-              variants={staggerItem}
-              whileHover={{ y: -2, scale: 1.02 }}
-              transition={PLAYFUL_SPRING}
-              className="rounded-[18px] bg-[#F5F6FA] p-3.5"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#525866]">
-                {tile.icon}
-                {tile.label}
-              </div>
-              <p className="mt-1.5 font-display text-[20px] font-extrabold text-[#111318]">
-                {tile.value}
-              </p>
-            </motion.div>
-          ))}
-        </motion.div>
-
-        {/* Sliding Pill District Switcher */}
+        {/* Sliding District Pill Switcher */}
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
           {['', ...districts].map((code) => {
             const active = districtFilter === code;
@@ -163,7 +103,10 @@ export function VenuesPage() {
                 key={code || 'ALL'}
                 type="button"
                 whileTap={{ scale: 0.93 }}
-                onClick={() => setDistrictFilter(code)}
+                onClick={() => {
+                  setDistrictFilter(code);
+                  setSelectedVenueId(undefined);
+                }}
                 className="relative shrink-0 rounded-full px-3.5 py-2 text-xs font-bold"
               >
                 {active && (
@@ -173,6 +116,9 @@ export function VenuesPage() {
                     className="absolute inset-0 rounded-full bg-[#111318]"
                   />
                 )}
+                {!active && (
+                  <span className="absolute inset-0 rounded-full bg-[#F5F6FA]" />
+                )}
                 <span
                   className={`relative z-10 transition-colors ${
                     active ? 'text-white' : 'text-[#525866] hover:text-[#111318]'
@@ -180,12 +126,19 @@ export function VenuesPage() {
                 >
                   {code ? formatDistrict(code) : 'Tất cả'}
                 </span>
-                {!active && (
-                  <span className="absolute inset-0 -z-0 rounded-full bg-[#F5F6FA]" />
-                )}
               </motion.button>
             );
           })}
+        </div>
+
+        {/* Compact Section Header */}
+        <div className="flex items-center justify-between">
+          <h1 className="font-display text-[19px] font-extrabold text-[#111318]">
+            Sân cầu lông
+          </h1>
+          <span className="rounded-full bg-[#F5F6FA] px-2.5 py-1 text-[11px] font-semibold text-[#525866]">
+            {venues.length} sân • {openSessions.length} kèo mở
+          </span>
         </div>
 
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -198,7 +151,7 @@ export function VenuesPage() {
           </div>
         ) : venues.length === 0 ? (
           <div className="rounded-[20px] bg-[#F5F6FA] p-6 text-center text-xs text-[#525866]">
-            Không tìm thấy sân nào đang hoạt động ở khu vực này.
+            Không có sân nào ở khu vực này.
           </div>
         ) : (
           <motion.div
@@ -218,6 +171,7 @@ export function VenuesPage() {
                   whileHover={{ y: -2, scale: 1.01 }}
                   whileTap={{ scale: 0.985 }}
                   transition={PLAYFUL_SPRING}
+                  onMouseEnter={() => setSelectedVenueId(v.id)}
                 >
                   <Link
                     to={`/?venue_id=${v.id}`}

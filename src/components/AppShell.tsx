@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
-import { Compass, MapPin, Plus, User, Zap } from 'lucide-react';
+import { Compass, Map, Plus, User, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PLAYFUL_SPRING, pageVariants } from '../lib/motion';
@@ -13,7 +13,7 @@ interface AppShellProps {
 
 const TABS = [
   { to: '/', label: 'Kèo', icon: Compass, match: (p: string) => p === '/' },
-  { to: '/venues', label: 'Sân', icon: MapPin, match: (p: string) => p.startsWith('/venues') },
+  { to: '/venues', label: 'Bản đồ', icon: Map, match: (p: string) => p.startsWith('/venues') },
   { to: '/matching', label: 'Ghép', icon: Zap, match: (p: string) => p.startsWith('/matching') },
   { to: '/me', label: 'Tôi', icon: User, match: (p: string) => p.startsWith('/me') },
 ];
@@ -21,6 +21,7 @@ const TABS = [
 export function AppShell({ children, hideChrome = false, hideTabBar = false }: AppShellProps) {
   const { pathname } = useLocation();
   const { isAuthenticated } = useAuth();
+  const isCreateRoute = pathname === '/sessions/new';
 
   return (
     <div className="min-h-dvh bg-[#F5F6FA] sm:py-5 sm:px-4">
@@ -41,7 +42,7 @@ export function AppShell({ children, hideChrome = false, hideTabBar = false }: A
               </motion.span>
             </Link>
 
-            {isAuthenticated && (
+            {isAuthenticated && !isCreateRoute && (
               <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.94 }}>
                 <Link
                   to="/sessions/new"
@@ -65,7 +66,7 @@ export function AppShell({ children, hideChrome = false, hideTabBar = false }: A
           {children}
         </motion.main>
 
-        {/* Liquid Sliding Floating Capsule TabBar */}
+        {/* Liquid Sliding Floating Capsule TabBar — 4 distinct, non-overlapping tabs */}
         {!hideTabBar && (
           <nav
             aria-label="Điều hướng chính"

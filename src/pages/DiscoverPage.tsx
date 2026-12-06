@@ -4,12 +4,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Compass,
+  MapPin,
   SlidersHorizontal,
   User,
+  X,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
-import { BadmintonMap } from '../components/BadmintonMap';
 import { ErrorBanner, SkeletonCard } from '../components/SharedUI';
 import { SkillSelect } from '../components/SkillSelect';
 import { useAuth } from '../context/AuthContext';
@@ -33,7 +34,7 @@ import type { Gender, PlayType, SessionSummary, SkillLevel, VenueView } from '..
 const PAGE_LIMIT = 10;
 
 export function DiscoverPage() {
-  const { profile, isAuthenticated } = useAuth();
+  const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const days = useMemo(() => buildNextDays(5), []);
@@ -56,38 +57,29 @@ export function DiscoverPage() {
   const [offset, setOffset] = useState<number>(0);
 
   const [venues, setVenues] = useState<VenueView[]>([]);
-  const [allOpenSessions, setAllOpenSessions] = useState<SessionSummary[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    Promise.all([
-      api.listVenues({ limit: 100 }),
-      api.listSessions({ only_available: true, limit: 100 }),
-    ])
-      .then(([vRes, sRes]) => {
-        setVenues(vRes.items);
-        setAllOpenSessions(sRes.items);
-      })
+    api
+      .listVenues({ limit: 100 })
+      .then((res) => setVenues(res.items))
       .catch(() => {
         /* non-blocking */
       });
   }, []);
 
-  const openCountByVenue = useMemo(() => {
-    const map: Record<number, number> = {};
-    for (const s of allOpenSessions) {
-      map[s.venue.id] = (map[s.venue.id] || 0) + 1;
-    }
-    return map;
-  }, [allOpenSessions]);
+  const districts = useMemo(
+    () => Array.from(new Set(venues.map((v) => v.district_code))),
+    [venues],
+  );
 
-  const districts = useMemo(() => {
-    const set = new Set(venues.map((v) => v.district_code));
-    return Array.from(set);
-  }, [venues]);
+  const selectedVenueObj = useMemo(
+    () => venues.find((v) => v.id === venueId),
+    [venues, venueId],
+  );
 
   const activeDay = useMemo(
     () => days.find((d) => d.key === selectedDayKey) || null,
@@ -160,21 +152,39 @@ export function DiscoverPage() {
   return (
     <AppShell>
       <div className="space-y-4 px-4 pt-3 pb-6">
-        <BadmintonMap
-          venues={venues}
-          openCountByVenue={openCountByVenue}
-          selectedVenueId={venueId}
-          selectedDistrict={districtCode}
-          totalSessions={total}
-          isAuthenticated={isAuthenticated}
-          onSelectVenue={(vid) => {
-            setVenueId(vid);
-            setDistrictCode('');
-            setOffset(0);
-          }}
-        />
+        {/* Compact Active Location Chip (when filtered from Map tab or district) */}
+        <AnimatePresence>
+          {(selectedVenueObj || districtCode) && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="flex items-center justify-between rounded-2xl bg-[#EFE7FF] px-3.5 py-2.5"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111318]">
+                <MapPin className="h-3.5 w-3.5 text-[#7C5CFF]" />
+                {selectedVenueObj
+                  ? selectedVenueObj.name
+                  : `Quận ${formatDistrict(districtCode)}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setVenueId(undefined);
+                  setDistrictCode('');
+                  setSearchParams({});
+                  setOffset(0);
+                }}
+                className="inline-flex items-center gap-0.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#7C5CFF]"
+              >
+                Bỏ lọc
+                <X className="h-3 w-3" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Weekday Strip */}
+        {/* Mint-Lime 5-Day Weekday Strip */}
         <div className="rounded-[24px] bg-[#E4FBD3] p-2">
           <div className="grid grid-cols-5 gap-1">
             {days.map((d) => {
@@ -403,7 +413,7 @@ export function DiscoverPage() {
           )}
         </AnimatePresence>
 
-        {/* Section Header + optional quick skill filter */}
+        {/* Section Header */}
         <div className="flex items-center justify-between pt-1">
           <h2 className="font-display text-[19px] font-extrabold text-[#111318]">
             Kèo sắp diễn ra
@@ -450,7 +460,7 @@ export function DiscoverPage() {
             transition={PLAYFUL_SPRING}
             className="rounded-[24px] bg-[#F5F6FA] p-6 text-center space-y-3"
           >
-            <div className="mx-auto h-28 w-full overflow-hidden rounded-[20px] bg-grad-lavender">
+            <div className="mx-auto h-32 w-full overflow-hidden rounded-[20px] bg-grad-lavender">
               <img
                 src="/assets/web-hero-3d.jpg"
                 alt="Chưa có kèo"
