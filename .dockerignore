@@ -1,0 +1,14 @@
+.git
+.github
+.design
+node_modules
+dist
+build
+coverage
+.env
+.env.*
+*.log
+docs
+*.md
+compose*.yaml
+compose*.yml

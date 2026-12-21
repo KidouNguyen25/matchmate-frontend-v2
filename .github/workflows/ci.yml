@@ -1,0 +1,289 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**", "ci/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-frontend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-build:
+    name: Lint, Typecheck, Tests, Coverage & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Typecheck (TypeScript)
+        run: npm run typecheck
+
+      - name: Run unit & smoke tests with coverage
+        run: npm run test:coverage
+
+      - name: Build production bundle (Vite)
+        run: npm run build
+
+      - name: Publish coverage & bundle summary
+        if: always()
+        run: |
+          node - <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          console.log('## Frontend CI — Quality, Coverage & Bundle');
+          console.log('');
+
+          const covPath = 'coverage/coverage-summary.json';
+          if (fs.existsSync(covPath)) {
+            const summary = JSON.parse(fs.readFileSync(covPath, 'utf8')).total;
+            console.log('### Test Coverage');
+            console.log('');
+            console.log('| Metric | Coverage | Covered / Total |');
+            console.log('|---|---|---|');
+            for (const key of ['lines', 'statements', 'functions', 'branches']) {
+              const m = summary[key];
+              console.log(`| ${key} | **${m.pct}%** | ${m.covered} / ${m.total} |`);
+            }
+            console.log('');
+          }
+
+          if (fs.existsSync('dist')) {
+            console.log('### Production Bundle (`dist/`)');
+            console.log('');
+            console.log('| File | Size (KB) |');
+            console.log('|---|---|');
+            const walk = (dir) => {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  walk(full);
+                } else if (/\.(html|js|css)$/.test(entry.name)) {
+                  const kb = (fs.statSync(full).size / 1024).toFixed(2);
+                  console.log(`| \`${full.replace(/\\/g, '/')}\` | ${kb} KB |`);
+                }
+              }
+            };
+            walk('dist');
+          }
+          JS
+
+      - name: Upload build & coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-build-and-coverage
+          path: |
+            dist/
+            coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  security-audit:
+    name: npm Dependency Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Run npm audit (production & full)
+        env:
+          STRICT_AUDIT: ${{ vars.STRICT_SECURITY_AUDIT || 'false' }}
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high --json > npm-audit-prod.json
+          PROD_EXIT=$?
+          npm audit --json > npm-audit-all.json
+          ALL_EXIT=$?
+          set -e
+
+          node - <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import fs from 'node:fs';
+
+          const readCounts = (file) => {
+            if (!fs.existsSync(file)) return null;
+            const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+            return raw.metadata?.vulnerabilities || null;
+          };
+
+          const prod = readCounts('npm-audit-prod.json');
+          const all = readCounts('npm-audit-all.json');
+
+          console.log('## Frontend CI — Dependency Audit (`npm audit`)');
+          console.log('');
+          console.log('| Scope | Critical | High | Moderate | Low | Total |');
+          console.log('|---|---|---|---|---|---|');
+          if (prod) {
+            console.log(`| Production (\`--omit=dev\`) | ${prod.critical} | ${prod.high} | ${prod.moderate} | ${prod.low} | ${prod.total} |`);
+          }
+          if (all) {
+            console.log(`| All dependencies | ${all.critical} | ${all.high} | ${all.moderate} | ${all.low} | ${all.total} |`);
+          }
+          JS
+
+          if [ "${PROD_EXIT}" -ne 0 ]; then
+            echo "::error::Production npm dependencies have HIGH or CRITICAL vulnerabilities!"
+            exit "${PROD_EXIT}"
+          fi
+
+          if [ "${ALL_EXIT}" -ne 0 ]; then
+            echo "::warning::Dev dependencies reported npm audit findings (set STRICT_SECURITY_AUDIT=true to fail CI on dev advisories)."
+            if [ "${STRICT_AUDIT}" = "true" ]; then
+              exit "${ALL_EXIT}"
+            fi
+          fi
+
+      - name: Upload npm audit reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-npm-audit-reports
+          path: |
+            npm-audit-prod.json
+            npm-audit-all.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker-smoke-and-scan:
+    name: Docker Build, Trivy Scan & Nginx Smoke Test
+    needs: [quality-and-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Nginx frontend image (with GHA cache)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: matchmate-frontend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: matchmate-frontend:ci
+          format: table
+          exit-code: ${{ vars.STRICT_SECURITY_AUDIT == 'true' && '1' || '0' }}
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          output: trivy-frontend-report.txt
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-trivy-report
+          path: trivy-frontend-report.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Start frontend + mock API containers and run HTTP smoke test
+        run: |
+          set -euo pipefail
+          docker network create ci-fe-net
+
+          docker run -d --name ci-mock-api --network ci-fe-net python:3.11-alpine \
+            python -c "
+          import json
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          class H(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  body = json.dumps({'status': 'ok', 'path': self.path}).encode()
+                  self.send_response(200)
+                  self.send_header('Content-Type', 'application/json')
+                  self.end_headers()
+                  self.wfile.write(body)
+              def log_message(self, *args): pass
+          HTTPServer(('0.0.0.0', 8000), H).serve_forever()
+          "
+
+          docker run -d --name ci-frontend --network ci-fe-net \
+            -p 127.0.0.1:8080:8080 \
+            -e API_UPSTREAM=ci-mock-api:8000 \
+            matchmate-frontend:ci
+
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then
+              echo ""
+              break
+            fi
+            sleep 1
+            if [ "$i" -eq 20 ]; then
+              echo "Frontend container failed to become healthy"
+              exit 1
+            fi
+          done
+
+          # 1. Health endpoint
+          curl -fsS http://127.0.0.1:8080/healthz | grep -q '"ok"'
+
+          # 2. Root SPA document & security headers
+          curl -fsSI http://127.0.0.1:8080/ | grep -iq 'X-Content-Type-Options: nosniff'
+          curl -fsSI http://127.0.0.1:8080/ | grep -iq 'X-Frame-Options: SAMEORIGIN'
+          curl -fsS http://127.0.0.1:8080/ | grep -q 'MatchMate'
+
+          # 3. SPA deep-link fallback (/venues -> index.html)
+          curl -fsS http://127.0.0.1:8080/venues | grep -q 'id="root"'
+
+          # 4. Nginx /api/ reverse proxy strips /api/ prefix -> /health
+          curl -fsS http://127.0.0.1:8080/api/health | grep -q '"path": "/health"'
+
+      - name: Append Docker & Trivy summary
+        if: always()
+        run: |
+          {
+            echo "## Frontend CI — Docker Smoke Test & Trivy Scan"
+            echo ""
+            echo "- Verified: \`/healthz\`, security headers, root SPA \`/\`, deep-link fallback \`/venues\`, and \`/api/health\` reverse proxy."
+            echo ""
+            echo "<details><summary>Trivy container vulnerability report (CRITICAL, HIGH)</summary>"
+            echo ""
+            echo '```text'
+            cat trivy-frontend-report.txt 2>/dev/null || echo "No report generated."
+            echo '```'
+            echo ""
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          docker logs ci-frontend || true
+          docker logs ci-mock-api || true
+
+      - name: Clean up containers and network
+        if: always()
+        run: |
+          docker rm -f ci-frontend ci-mock-api >/dev/null 2>&1 || true
+          docker network rm ci-fe-net >/dev/null 2>&1 || true

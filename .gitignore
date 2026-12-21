@@ -7,6 +7,9 @@
 node_modules/
 dist/
 build/
+coverage/
+npm-audit-report.json
+trivy-*.txt
 
 # Editor and operating-system files
 .vscode/
