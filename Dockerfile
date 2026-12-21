@@ -16,7 +16,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 
 ENV API_UPSTREAM=127.0.0.1:8000 \
     NGINX_ENVSUBST_FILTER=API_UPSTREAM
